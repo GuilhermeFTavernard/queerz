@@ -10,12 +10,12 @@ import org.springframework.stereotype.Component;
 public class QuizMapper {
 
     public Quiz toEntity(QuizRequest request, Usuario criador) {
-        return new Quiz(request.titulo(), request.descricao(), request.privacidade(), criador);
+        return new Quiz(request.getTitulo(), request.getDescricao(), request.getPrivacidade(), criador);
     }
 
     public void updateEntity(QuizRequest request, Quiz quiz) {
-        quiz.setTitulo(request.titulo());
-        quiz.setDescricao(request.descricao());
-        quiz.setPrivacidade(request.privacidade());
+        quiz.setTitulo(request.getTitulo());
+        quiz.setDescricao(request.getDescricao());
+        quiz.setPrivacidade(request.getPrivacidade());
     }
 }

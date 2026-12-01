@@ -38,24 +38,6 @@ public class TentativaQuizController {
     }
 
     /**
-     * Exibe o ranking Top 10 de um quiz específico.
-     */
-    @GetMapping("/ranking/{quizId}")
-    public String ranking(@PathVariable Long quizId, HttpServletRequest request, Model model, RedirectAttributes redirectAttributes) {
-        try {
-            List<TentativaResponse> ranking = tentativaQuizApplicationService.ranking(quizId, request);
-            model.addAttribute("ranking", ranking);
-            model.addAttribute("quizId", quizId);
-            return "tentativa/ranking";
-        } catch (ForbiddenOperationException e) {
-            return "redirect:/login";
-        } catch (ResourceNotFoundException e) {
-            redirectAttributes.addFlashAttribute("mensagemErro", e.getMessage());
-            return "redirect:/quizzes";
-        }
-    }
-
-    /**
      * Recebe as respostas do formulário, envia para correção no Service e redireciona para a tela de resultado.
      */
     @PostMapping("/finalizar")

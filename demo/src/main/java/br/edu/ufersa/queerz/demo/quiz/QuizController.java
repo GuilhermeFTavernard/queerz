@@ -1,20 +1,23 @@
+// demo/src/main/java/br/edu/ufersa/queerz/demo/quiz/QuizController.java
 package br.edu.ufersa.queerz.demo.quiz;
 
-import br.edu.ufersa.queerz.demo.alternativa.dto.AlternativaRequest;
-import br.edu.ufersa.queerz.demo.pergunta.dto.PerguntaRequest;
-import br.edu.ufersa.queerz.demo.pergunta.dto.PerguntaResponse;
-import br.edu.ufersa.queerz.demo.quiz.dto.*;
-import br.edu.ufersa.queerz.demo.shared.exception.BusinessRuleException;
-import br.edu.ufersa.queerz.demo.shared.exception.ForbiddenOperationException;
-import br.edu.ufersa.queerz.demo.shared.exception.ResourceNotFoundException;
-import br.edu.ufersa.queerz.demo.usuario.UsuarioApplicationService;
+import br.edu.ufersa.queerz.demo.quiz.dto.QuizDetalheResponse;
+import br.edu.ufersa.queerz.demo.quiz.dto.QuizRequest;
+import br.edu.ufersa.queerz.demo.quiz.dto.QuizResponse;
+import br.edu.ufersa.queerz.demo.sessaoQuiz.SessaoQuizApplicationService;
+import br.edu.ufersa.queerz.demo.sessaoQuiz.dto.SessaoResponse;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.util.List;
@@ -23,243 +26,120 @@ import java.util.List;
 public class QuizController {
 
     private final QuizApplicationService quizApplicationService;
+    private final SessaoQuizApplicationService sessaoQuizApplicationService;
 
-    public QuizController(QuizApplicationService quizApplicationService) {
+    public QuizController(
+            QuizApplicationService quizApplicationService,
+            SessaoQuizApplicationService sessaoQuizApplicationService) {
         this.quizApplicationService = quizApplicationService;
+        this.sessaoQuizApplicationService = sessaoQuizApplicationService;
     }
 
-    // Listar quizzes públicos e buscar pelo nome (público)
     @GetMapping("/quizzes")
-    public String listarPublicos(@RequestParam(value = "busca", required = false) String busca, Model model) {
-        List<QuizResponse> quizzes = quizApplicationService.listarPublicos(busca);
+    public String listarQuizzes(@RequestParam(required = false) String busca, Model model) {
+        List<QuizResponse> quizzes = quizApplicationService.listarTodos(busca);
         model.addAttribute("quizzes", quizzes);
         model.addAttribute("busca", busca);
         return "quizzes/publicos";
     }
 
-    // Listar quizzes do usuário autenticado e buscar por nome entre eles
-    @ResponseBody
     @GetMapping("/meus-quizzes")
-    public String listarMeusQuizzes(@RequestParam(value = "busca", required = false) String busca,
-                                    HttpServletRequest httpRequest,
-                                    Model model) {
-        try {
-            List<QuizResponse> meusQuizzes = quizApplicationService.listarMeus(busca, httpRequest);
-            model.addAttribute("quizzes", meusQuizzes);
-            model.addAttribute("busca", busca);
-            return "quizzes/meus-quizzes";
-        } catch (ForbiddenOperationException e) {
+    public String listarMeusQuizzes(
+            @RequestParam(required = false) String busca,
+            HttpServletRequest httpRequest,
+            Model model) {
+        HttpSession session = httpRequest.getSession(false);
+        if (session == null || session.getAttribute(QuizApplicationService.ATTR_USUARIO_LOGADO) == null) {
             return "redirect:/login";
         }
+        List<QuizResponse> quizzes = quizApplicationService.listarMeus(busca, httpRequest);
+        model.addAttribute("quizzes", quizzes);
+        model.addAttribute("busca", busca);
+        return "quizzes/meus-quizzes";
     }
 
-    // Exibir formulário de criação de quiz
     @GetMapping("/quizzes/novo")
-    public String exibirFormNovoQuiz(Model model) {
+    public String formularioNovoQuiz(Model model) {
+        System.out.println("Chegou");
         if (!model.containsAttribute("quizRequest")) {
-            // Inicializa com um valor padrão para a privacidade (ex: Privacidade.PUBLICO ou PRIVADO)
+            System.out.println("Chegou");
             model.addAttribute("quizRequest", new QuizRequest("", "", Privacidade.PUBLICO));
         }
         return "quizzes/form-quiz";
     }
 
-    private static final Logger log = LoggerFactory.getLogger(QuizController.class);
-
-    // Criar novo quiz
-    @ResponseBody
     @PostMapping("/quizzes")
-    public String criarQuiz(@ModelAttribute QuizRequest request,
-                            HttpServletRequest httpRequest,
-                            RedirectAttributes redirectAttributes) {
+    public String criarQuiz(
+            @Valid @ModelAttribute("quizRequest") QuizRequest quizRequest,
+            BindingResult bindingResult,
+            HttpServletRequest httpRequest,
+            RedirectAttributes redirectAttributes) {
 
-    log.info("Chegou quiz");
-
-        try {
-            QuizResponse novoQuiz = quizApplicationService.criar(request, httpRequest);
-            redirectAttributes.addFlashAttribute("mensagemSucesso", "Quiz criado com sucesso!");
-            return "Quiz criado!";
-        } catch (BusinessRuleException e) {
-            redirectAttributes.addFlashAttribute("mensagemErro", e.getMessage());
-            return "erro 1";
-        } catch (ForbiddenOperationException e) {
-            return "erro 2";
-        }
-    }
-
-    // Exibir formulário de edição de quiz
-    @GetMapping("/quizzes/{id}")
-    public String exibirFormEditarQuiz(@PathVariable("id") Long id,
-                                       HttpServletRequest httpRequest,
-                                       Model model,
-                                       RedirectAttributes redirectAttributes) {
-        try {
-            QuizResponse quiz = quizApplicationService.buscarPorId(id, httpRequest);
-            model.addAttribute("quiz", quiz);
-            model.addAttribute("quizRequest", new QuizRequest(quiz.titulo(), quiz.descricao(), quiz.privacidade()));
+        if (bindingResult.hasErrors()) {
             return "quizzes/form-quiz";
-        } catch (ResourceNotFoundException | BusinessRuleException e) {
-            redirectAttributes.addFlashAttribute("mensagemErro", e.getMessage());
-            return "redirect:/meus-quizzes";
-        } catch (ForbiddenOperationException e) {
-            return "redirect:/login";
         }
-    }
 
-    // Editar um quiz
-    @PostMapping("/quizzes/{id}")
-    public String editarQuiz(@PathVariable("id") Long id,
-                             @ModelAttribute QuizRequest request,
-                             HttpServletRequest httpRequest,
-                             RedirectAttributes redirectAttributes) {
-        try {
-            quizApplicationService.atualizar(id, request, httpRequest);
-            redirectAttributes.addFlashAttribute("mensagemSucesso", "Quiz atualizado com sucesso!");
-            return "redirect:/meus-quizzes";
-        } catch (BusinessRuleException | ResourceNotFoundException e) {
-            redirectAttributes.addFlashAttribute("mensagemErro", e.getMessage());
-            return "redirect:/quizzes/" + id;
-        } catch (ForbiddenOperationException e) {
-            return "redirect:/login";
-        }
-    }
-
-    // Deletar um quiz
-    @DeleteMapping("/quizzes/{id}")
-    public String deletarQuiz(@PathVariable("id") Long id,
-                              HttpServletRequest httpRequest,
-                              RedirectAttributes redirectAttributes) {
-        try {
-            quizApplicationService.remover(id, httpRequest);
-            redirectAttributes.addFlashAttribute("mensagemSucesso", "Quiz excluído com sucesso!");
-        } catch (BusinessRuleException | ResourceNotFoundException e) {
-            redirectAttributes.addFlashAttribute("mensagemErro", e.getMessage());
-        } catch (ForbiddenOperationException e) {
-            return "redirect:/login";
-        }
+        quizApplicationService.criar(quizRequest, httpRequest);
+        redirectAttributes.addFlashAttribute("mensagemSucesso", "Quiz criado com sucesso!");
         return "redirect:/meus-quizzes";
     }
 
-    // Painel de gerenciamento das perguntas do quiz
-    @GetMapping("/quizzes/{id}/gerenciar")
-    public String gerenciarQuiz(@PathVariable("id") Long id,
-                                HttpServletRequest httpRequest,
-                                Model model,
-                                RedirectAttributes redirectAttributes) {
-        try {
-            QuizResponse quiz = quizApplicationService.buscarPorIdComPerguntas(id, httpRequest);
-            model.addAttribute("quiz", quiz);
-            return "quizzes/gerenciar";
-        } catch (ResourceNotFoundException | BusinessRuleException e) {
-            redirectAttributes.addFlashAttribute("mensagemErro", e.getMessage());
-            return "redirect:/meus-quizzes";
-        } catch (ForbiddenOperationException e) {
-            return "redirect:/login";
+    @GetMapping({"/quizzes/{id}"})
+    public String formularioEditarQuiz(@PathVariable Long id, HttpServletRequest httpRequest, Model model) {
+        QuizDetalheResponse quiz = quizApplicationService.buscarPorIdComPerguntas(id, httpRequest);
+        model.addAttribute("quiz", quiz);
+        if (!model.containsAttribute("quizRequest")) {
+            model.addAttribute("quizRequest", new QuizRequest(quiz.titulo(), quiz.descricao(), quiz.privacidade()));
         }
+        return "quizzes/form-quiz";
     }
 
-    // Exibir formulário de nova pergunta para um quiz específico
-    @GetMapping("/quizzes/{quizId}/perguntas")
-    public String formNovaPergunta(@PathVariable("quizId") Long quizId, Model model) {
-        model.addAttribute("quizId", quizId);
-        if (!model.containsAttribute("perguntaRequest")) {
-            // Inicializa o formulário com valor padrão para tempoResposta (ex: 30 segundos)
-            model.addAttribute("perguntaRequest", new PerguntaRequest("", 30));
+    @PostMapping("/quizzes/{id}")
+    public String editarQuiz(
+            @PathVariable Long id,
+            @Valid @ModelAttribute("quizRequest") QuizRequest quizRequest,
+            BindingResult bindingResult,
+            HttpServletRequest httpRequest,
+            Model model,
+            RedirectAttributes redirectAttributes) {
+
+        if (bindingResult.hasErrors()) {
+            model.addAttribute("quiz", quizApplicationService.buscarPorIdComPerguntas(id, httpRequest));
+            return "quizzes/form-quiz";
         }
-        return "perguntas/form-pergunta";
+
+        quizApplicationService.atualizar(id, quizRequest, httpRequest);
+        redirectAttributes.addFlashAttribute("mensagemSucesso", "Quiz atualizado com sucesso!");
+        return "redirect:/meus-quizzes";
     }
 
-    // Criar pergunta
-    @PostMapping("/quizzes/{quizId}/perguntas")
-    public String criarPergunta(@PathVariable("quizId") Long quizId,
-                                @ModelAttribute PerguntaRequest request,
-                                HttpServletRequest httpRequest,
-                                RedirectAttributes redirectAttributes) {
-        try {
-            quizApplicationService.adicionarPergunta(quizId, request, httpRequest);
-            redirectAttributes.addFlashAttribute("mensagemSucesso", "Pergunta adicionada com sucesso!");
-            return "redirect:/quizzes/" + quizId + "/gerenciar";
-        } catch (BusinessRuleException | ResourceNotFoundException e) {
-            redirectAttributes.addFlashAttribute("mensagemErro", e.getMessage());
-            return "redirect:/quizzes/" + quizId + "/perguntas";
-        } catch (ForbiddenOperationException e) {
-            return "redirect:/login";
-        }
+    @DeleteMapping("/quizzes/{id}")
+    public String excluirQuiz(
+            @PathVariable Long id,
+            HttpServletRequest httpRequest,
+            RedirectAttributes redirectAttributes) {
+        quizApplicationService.remover(id, httpRequest);
+        redirectAttributes.addFlashAttribute("mensagemSucesso", "Quiz excluído com sucesso.");
+        return "redirect:/meus-quizzes";
     }
 
-    // Exibir formulário de edição de pergunta existente
-    @GetMapping("/quizzes/{quizId}/perguntas/{id}")
-    public String formEditarPergunta(@PathVariable("quizId") Long quizId,
-                                     @PathVariable("id") Long id,
-                                     HttpServletRequest httpRequest,
-                                     Model model,
-                                     RedirectAttributes redirectAttributes) {
-        try {
-            PerguntaResponse pergunta = quizApplicationService.buscarPergunta(quizId, id, httpRequest);
-            model.addAttribute("quizId", quizId);
-            model.addAttribute("pergunta", pergunta);
-            model.addAttribute("perguntaRequest", new PerguntaRequest(pergunta.enunciado(), pergunta.tempoResposta()));
-            return "perguntas/form-pergunta-edicao";
-        } catch (ResourceNotFoundException | BusinessRuleException e) {
-            redirectAttributes.addFlashAttribute("mensagemErro", e.getMessage());
-            return "redirect:/quizzes/" + quizId + "/gerenciar";
-        } catch (ForbiddenOperationException e) {
-            return "redirect:/login";
-        }
+    @PostMapping("/quizzes/{id}/sessao")
+    public String abrirSessao(
+            @PathVariable Long id,
+            HttpServletRequest httpRequest,
+            RedirectAttributes redirectAttributes) {
+        SessaoResponse sessao = sessaoQuizApplicationService.abrir(id, httpRequest);
+        redirectAttributes.addFlashAttribute("mensagemSucesso", "Sala aberta! Código PIN: " + sessao.codigo());
+        return "redirect:/meus-quizzes";
     }
 
-    // Editar pergunta
-    @PostMapping("/quizzes/{quizId}/perguntas/{id}")
-    public String editarPergunta(@PathVariable("quizId") Long quizId,
-                                 @PathVariable("id") Long id,
-                                 @ModelAttribute PerguntaRequest request,
-                                 HttpServletRequest httpRequest,
-                                 RedirectAttributes redirectAttributes) {
-        try {
-            quizApplicationService.atualizarPergunta(quizId, id, request, httpRequest);
-            redirectAttributes.addFlashAttribute("mensagemSucesso", "Pergunta atualizada com sucesso!");
-            return "redirect:/quizzes/" + quizId + "/gerenciar";
-        } catch (BusinessRuleException | ResourceNotFoundException e) {
-            redirectAttributes.addFlashAttribute("mensagemErro", e.getMessage());
-            return "redirect:/quizzes/" + quizId + "/perguntas/" + id;
-        } catch (ForbiddenOperationException e) {
-            return "redirect:/login";
-        }
-    }
-
-    // Criar alternativa vinculada a uma pergunta
-    @PostMapping("/quizzes/{quizId}/perguntas/{perguntaId}/alternativas")
-    public String criarAlternativa(@PathVariable("quizId") Long quizId,
-                                   @PathVariable("perguntaId") Long perguntaId,
-                                   @ModelAttribute AlternativaRequest request,
-                                   HttpServletRequest httpRequest,
-                                   RedirectAttributes redirectAttributes) {
-        try {
-            quizApplicationService.adicionarAlternativa(perguntaId, request, httpRequest);
-            redirectAttributes.addFlashAttribute("mensagemSucesso", "Alternativa adicionada com sucesso!");
-        } catch (BusinessRuleException | ResourceNotFoundException e) {
-            redirectAttributes.addFlashAttribute("mensagemErro", e.getMessage());
-        } catch (ForbiddenOperationException e) {
-            return "redirect:/login";
-        }
-        return "redirect:/quizzes/" + quizId + "/perguntas/" + perguntaId;
-    }
-
-    // Editar alternativa
-    @PostMapping("/quizzes/{quizId}/perguntas/{perguntaId}/alternativas/{id}")
-    public String editarAlternativa(@PathVariable("quizId") Long quizId,
-                                    @PathVariable("perguntaId") Long perguntaId,
-                                    @PathVariable("id") Long id,
-                                    @ModelAttribute AlternativaRequest request,
-                                    HttpServletRequest httpRequest,
-                                    RedirectAttributes redirectAttributes) {
-        try {
-            quizApplicationService.atualizarAlternativa(quizId, perguntaId, id, request, httpRequest);
-            redirectAttributes.addFlashAttribute("mensagemSucesso", "Alternativa atualizada com sucesso!");
-        } catch (BusinessRuleException | ResourceNotFoundException e) {
-            redirectAttributes.addFlashAttribute("mensagemErro", e.getMessage());
-        } catch (ForbiddenOperationException e) {
-            return "redirect:/login";
-        }
-        return "redirect:/quizzes/" + quizId + "/perguntas/" + perguntaId;
+    @PostMapping("/sessao/{codigo}/encerrar")
+    public String encerrarSessao(
+            @PathVariable String codigo,
+            HttpServletRequest httpRequest,
+            RedirectAttributes redirectAttributes) {
+        sessaoQuizApplicationService.encerrar(codigo, httpRequest);
+        redirectAttributes.addFlashAttribute("mensagemSucesso", "Sala encerrada com sucesso.");
+        return "redirect:/meus-quizzes";
     }
 }

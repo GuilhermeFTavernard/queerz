@@ -11,4 +11,5 @@ public interface QuizRepository extends JpaRepository<Quiz , Long> {
     List<Quiz> findByCriadorIdAndTituloContainingIgnoreCaseOrderByTituloAsc(Long id, String titulo);
     boolean existsByCriadorIdAndTituloIgnoreCase(Long id, String titulo);
     boolean existsByCriadorIdAndTituloIgnoreCaseAndIdNot(Long criadorId, String titulo, Long quizIdIgnorado);
+    List<Quiz> findByTituloContainingIgnoreCaseOrderByTituloAsc(String titulo);
 }

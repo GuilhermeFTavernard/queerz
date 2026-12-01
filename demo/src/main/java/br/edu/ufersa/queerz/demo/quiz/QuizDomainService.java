@@ -78,7 +78,7 @@ public class QuizDomainService {
         if (tentativaQuizRepository.existsByQuizId(quiz.getId())) {
             throw new BusinessRuleException("O quiz já possui tentativas registradas e não pode ser excluído");
         }
-        if (sessaoQuizRepository.existsByQuizId(quiz.getId())) {
+        if (sessaoQuizRepository.existsByQuizId(quiz.getId())){
             throw new BusinessRuleException("O quiz já possui sessões criadas e não pode ser excluído");
         }
     }

@@ -65,4 +65,5 @@ public class SessaoQuizDomainService {
             throw new BusinessRuleException("O apelido '%s' já está em uso nesta sessão. Escolha outro.".formatted(apelido));
         }
     }
+
 }

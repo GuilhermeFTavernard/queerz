@@ -38,7 +38,7 @@ public class Usuario implements UserDetails {
         this.nome = nome;
         this.email = email;
         this.senha = senhaCriptografada;
-        this.role = (role!= null) ? role : UserRole.USER;
+        this.role = (userRole != null) ? userRole : UserRole.USER;
     }
 
     // UserDetails
@@ -55,11 +55,13 @@ public class Usuario implements UserDetails {
     public Long getId() { return id; }
     public String getNome() { return nome; }
     public String getEmail() { return email; }
-    public void setEmail(String email) { this.email = email; }
-    public void setPassword(String senha) { this.senha = senha; }
-    public void setRole(UserRole role) { this.role = role; }
+    public String getSenha() {
+        return senha;
+    }
     public UserRole getRole(){return role;}
-    public void setNome(String userName) { this.nome = nome; }
-    //public String setEmail(String email){return email;}
-    public String setSenha(String senha){return senha;}
+
+    public void setEmail(String email) { this.email = email; }
+    public void setSenha(String senha) { this.senha = senha; }
+    public void setRole(UserRole role) { this.role = role; }
+    public void setNome(String nome) { this.nome = nome; }
 }

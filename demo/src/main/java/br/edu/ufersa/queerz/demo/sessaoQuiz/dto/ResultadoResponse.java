@@ -4,5 +4,6 @@ public record ResultadoResponse(
         Long quizId,
         int pontuacao,
         int acertos,
-        int totalPerguntas
+        int totalPerguntas,
+        String apelido
 ) {}

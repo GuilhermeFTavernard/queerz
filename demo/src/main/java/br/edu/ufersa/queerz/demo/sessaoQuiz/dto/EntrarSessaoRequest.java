@@ -11,6 +11,6 @@ public record EntrarSessaoRequest(
         String codigoPin,
 
         @NotBlank(message = "O apelido é obrigatório")
-        @Size(min = 2, max = 30, message = "O apelido deve ter entre 2 e 30 caracteres")
+        @Size(min = 2, max = 20, message = "O apelido deve ter entre 2 e 30 caracteres")
         String apelido
 ) {}
