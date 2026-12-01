@@ -14,7 +14,6 @@ public record UsuarioResponse(
 ) {
     private static final Logger log = LoggerFactory.getLogger(UsuarioApplicationService.class);
     public static UsuarioResponse from(Usuario usuario) {
-        log.info("Chegou aqui no inferno!");
         return new UsuarioResponse(usuario.getId(), usuario.getNome(), usuario.getEmail(), usuario.getRole());
     }
 }

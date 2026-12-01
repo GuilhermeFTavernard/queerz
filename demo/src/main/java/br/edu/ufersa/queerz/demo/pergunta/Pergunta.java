@@ -5,6 +5,7 @@ import br.edu.ufersa.queerz.demo.quiz.Quiz;
 import br.edu.ufersa.queerz.demo.shared.exception.ResourceNotFoundException;
 import jakarta.persistence.*;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
@@ -19,9 +20,8 @@ public class Pergunta {
 
     private int tempoResposta;
 
-    @OneToMany(cascade = CascadeType.ALL)
+    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Alternativa> alternativas = new ArrayList<>();
-
     @ManyToOne
     private Quiz quiz;
 
@@ -62,6 +62,16 @@ public class Pergunta {
 
     public void setAlternativas(List<Alternativa> alternativas) {
         this.alternativas = alternativas;
+    }
+
+    /**
+     * Alternativas por id crescente: ordem estável para o jogo (a coleção não tem @OrderColumn).
+     * O editor continua usando {@link #getAlternativas()} (comportamento inalterado).
+     */
+    public List<Alternativa> getAlternativasOrdenadas() {
+        return alternativas.stream()
+                .sorted(Comparator.comparing(Alternativa::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
     }
 
     public Alternativa localizarAlternativa(Long alternativaId) {

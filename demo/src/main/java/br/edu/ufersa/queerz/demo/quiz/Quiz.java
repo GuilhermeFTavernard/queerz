@@ -6,6 +6,7 @@ import br.edu.ufersa.queerz.demo.tentativaQuiz.TentativaQuiz;
 import br.edu.ufersa.queerz.demo.usuario.Usuario;
 import jakarta.persistence.*;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 @Entity
@@ -24,7 +25,7 @@ public class Quiz {
     @Enumerated(EnumType.STRING)
     private Privacidade privacidade;
 
-    @OneToMany(cascade = CascadeType.ALL)
+    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Pergunta> perguntas = new ArrayList<>();
 
     @OneToMany(mappedBy = "quiz")
@@ -80,6 +81,16 @@ public class Quiz {
 
     public List<Pergunta> getPerguntas() {
         return perguntas;
+    }
+
+    /**
+     * Perguntas por id crescente: o índice da pergunta no jogo (individual e ao vivo) precisa ser
+     * estável e a coleção não tem @OrderColumn (a ordem do banco não é garantida).
+     */
+    public List<Pergunta> getPerguntasOrdenadas() {
+        return perguntas.stream()
+                .sorted(Comparator.comparing(Pergunta::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
     }
 
     public void setPerguntas(List<Pergunta> perguntas) {

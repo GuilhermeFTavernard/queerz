@@ -1,18 +1,20 @@
 package br.edu.ufersa.queerz.demo.sessaoQuiz;
 
-import br.edu.ufersa.queerz.demo.sessaoQuiz.dto.EntrarSessaoRequest;
-import br.edu.ufersa.queerz.demo.sessaoQuiz.dto.ResultadoResponse;
-import br.edu.ufersa.queerz.demo.sessaoQuiz.dto.SubmeterRespostasRequest;
-import br.edu.ufersa.queerz.demo.sessaoQuiz.dto.SessaoResponse;
 import br.edu.ufersa.queerz.demo.quiz.CorrecaoQuizDomainService;
 import br.edu.ufersa.queerz.demo.quiz.CorrecaoQuizDomainService.RespostaEscolhida;
 import br.edu.ufersa.queerz.demo.quiz.CorrecaoQuizDomainService.Resultado;
 import br.edu.ufersa.queerz.demo.quiz.Quiz;
 import br.edu.ufersa.queerz.demo.quiz.QuizDomainService;
 import br.edu.ufersa.queerz.demo.quiz.QuizRepository;
-import br.edu.ufersa.queerz.demo.quiz.dto.QuizResponse;
+import br.edu.ufersa.queerz.demo.quiz.dto.QuizJogoResponse;
+import br.edu.ufersa.queerz.demo.sessaoQuiz.dto.EntrarSessaoRequest;
+import br.edu.ufersa.queerz.demo.sessaoQuiz.dto.SessaoResponse;
+import br.edu.ufersa.queerz.demo.sessaoQuiz.dto.SubmeterRespostasRequest;
+import br.edu.ufersa.queerz.demo.shared.exception.BusinessRuleException;
 import br.edu.ufersa.queerz.demo.shared.exception.ForbiddenOperationException;
 import br.edu.ufersa.queerz.demo.shared.exception.ResourceNotFoundException;
+import br.edu.ufersa.queerz.demo.tentativaQuiz.TentativaQuizApplicationService;
+import br.edu.ufersa.queerz.demo.tentativaQuiz.dto.ResultadoResponse;
 import br.edu.ufersa.queerz.demo.usuario.dto.UsuarioResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -27,26 +29,31 @@ import java.util.List;
 @Service
 public class SessaoQuizApplicationService {
 
-    public static final String ATTR_USUARIO_LOGADO = "USUARIO_LOGADO";
+    public static final String ATTR_USUARIO_LOGADO = TentativaQuizApplicationService.ATTR_USUARIO_LOGADO;
     public static final String ATTR_SESSAO_CODIGO = "SESSAO_JOGO_CODIGO";
     public static final String ATTR_JOGADOR_APELIDO = "JOGADOR_APELIDO";
+
+    private static final String MSG_PIN_INVALIDO = "PIN inválido ou sala encerrada.";
 
     private final SessaoQuizRepository sessaoQuizRepository;
     private final QuizRepository quizRepository;
     private final SessaoQuizDomainService sessaoDomainService;
     private final QuizDomainService quizDomainService;
     private final CorrecaoQuizDomainService correcaoQuizDomainService;
+    private final TentativaQuizApplicationService tentativaQuizApplicationService;
 
     public SessaoQuizApplicationService(SessaoQuizRepository sessaoQuizRepository,
                                         QuizRepository quizRepository,
                                         SessaoQuizDomainService sessaoDomainService,
                                         QuizDomainService quizDomainService,
-                                        CorrecaoQuizDomainService correcaoQuizDomainService) {
+                                        CorrecaoQuizDomainService correcaoQuizDomainService,
+                                        TentativaQuizApplicationService tentativaQuizApplicationService) {
         this.sessaoQuizRepository = sessaoQuizRepository;
         this.quizRepository = quizRepository;
         this.sessaoDomainService = sessaoDomainService;
         this.quizDomainService = quizDomainService;
         this.correcaoQuizDomainService = correcaoQuizDomainService;
+        this.tentativaQuizApplicationService = tentativaQuizApplicationService;
     }
 
     // ---------------- Dono / Criador do Quiz ----------------
@@ -81,18 +88,36 @@ public class SessaoQuizApplicationService {
 
     // ---------------- Jogadores / Participantes ----------------
 
+    /** Entrada genérica (tela "Entrar na Sala"): o PIN define qual quiz será jogado. */
     @Transactional
     public SessaoResponse entrar(EntrarSessaoRequest request, HttpServletRequest httpRequest) {
-        SessaoQuiz sessao = buscarSessaoAtiva(request.codigoPin());
-        String apelido = request.apelido() != null ? request.apelido().trim() : "";
+        return entrar(request, null, httpRequest);
+    }
 
+    /**
+     * Valida o PIN e abre a partida.
+     * Quando {@code quizIdEsperado} é informado (fluxo "Jogar" na aba Explorar), o PIN também
+     * precisa pertencer àquele quiz. A mensagem de erro é sempre a mesma para não vazar quais PINs existem.
+     */
+    @Transactional
+    public SessaoResponse entrar(EntrarSessaoRequest request, Long quizIdEsperado, HttpServletRequest httpRequest) {
+        SessaoQuiz sessao;
+        try {
+            sessao = buscarSessaoAtiva(request.codigoPin());
+        } catch (ResourceNotFoundException | BusinessRuleException | IllegalArgumentException e) {
+            throw new BusinessRuleException(MSG_PIN_INVALIDO);
+        }
+
+        if (quizIdEsperado != null && !sessao.getQuiz().getId().equals(quizIdEsperado)) {
+            throw new BusinessRuleException(MSG_PIN_INVALIDO);
+        }
+
+        String apelido = request.apelido() != null ? request.apelido().trim() : "";
         sessaoDomainService.garantirApelidoValidoEDisponivel(sessao, apelido);
 
-        // Adiciona o participante diretamente no Agregado SessaoQuiz
         sessao.adicionarParticipante(apelido);
         sessaoQuizRepository.save(sessao);
 
-        // Salva o estado da partida na HttpSession do jogador
         HttpSession session = httpRequest.getSession(true);
         session.setAttribute(ATTR_SESSAO_CODIGO, sessao.getCodigo());
         session.setAttribute(ATTR_JOGADOR_APELIDO, apelido);
@@ -101,45 +126,60 @@ public class SessaoQuizApplicationService {
     }
 
     @Transactional(readOnly = true)
-    public QuizResponse buscarQuiz(HttpServletRequest httpRequest) {
+    public QuizJogoResponse buscarQuiz(HttpServletRequest httpRequest) {
         SessaoQuiz sessao = recuperarSessaoDaRequisicao(httpRequest);
         quizDomainService.garantirJogavel(sessao.getQuiz());
-
-        return QuizResponse.from(sessao.getQuiz());
+        return QuizJogoResponse.from(sessao.getQuiz());
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public ResultadoResponse submeter(SubmeterRespostasRequest request, HttpServletRequest httpRequest) {
         SessaoQuiz sessao = recuperarSessaoDaRequisicao(httpRequest);
         Quiz quiz = sessao.getQuiz();
         quizDomainService.garantirJogavel(quiz);
 
-        List<RespostaEscolhida> respostas = request.respostas().stream()
+        List<RespostaEscolhida> respostas = request.respostas() == null
+                ? List.of()
+                : request.respostas().stream()
                 .map(r -> new RespostaEscolhida(r.perguntaId(), r.alternativaId()))
                 .toList();
 
+        correcaoQuizDomainService.validarRespostas(quiz, respostas);
         Resultado resultado = correcaoQuizDomainService.corrigir(quiz, respostas);
 
-        return new ResultadoResponse(quiz.getId(), resultado.pontuacao(), resultado.acertos(), resultado.totalPerguntas());
+        HttpSession http = httpRequest.getSession(true);
+        String apelido = http.getAttribute(ATTR_JOGADOR_APELIDO) instanceof String a ? a : null;
+
+        ResultadoResponse response = tentativaQuizApplicationService.registrarResultadoSessao(
+                quiz,
+                resultado,
+                apelido,
+                sessao.getCodigo(),
+                http
+        );
+
+        // Limpa apenas o estado da sala para impedir reenvio duplicado (mantém USUARIO_LOGADO e TENTATIVAS_PENDENTES)
+        http.removeAttribute(ATTR_SESSAO_CODIGO);
+        http.removeAttribute(ATTR_JOGADOR_APELIDO);
+
+        return response;
     }
 
     // ---------------- Helpers de Estado e Busca ----------------
 
     private UsuarioResponse obterUsuarioLogado(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
-        if (session == null || session.getAttribute(ATTR_USUARIO_LOGADO) == null) {
-            throw new ForbiddenOperationException("Usuário não autenticado.");
+        if (session != null && session.getAttribute(ATTR_USUARIO_LOGADO) instanceof UsuarioResponse u) {
+            return u;
         }
-        return (UsuarioResponse) session.getAttribute(ATTR_USUARIO_LOGADO);
+        throw new ForbiddenOperationException("Usuário não autenticado.");
     }
 
     private SessaoQuiz recuperarSessaoDaRequisicao(HttpServletRequest httpRequest) {
         HttpSession session = httpRequest.getSession(false);
-        if (session == null || session.getAttribute(ATTR_SESSAO_CODIGO) == null) {
+        if (session == null || !(session.getAttribute(ATTR_SESSAO_CODIGO) instanceof String codigo)) {
             throw new ForbiddenOperationException("Você não possui uma sessão de jogo ativa no momento.");
         }
-
-        String codigo = (String) session.getAttribute(ATTR_SESSAO_CODIGO);
         return buscarSessaoAtiva(codigo);
     }
 

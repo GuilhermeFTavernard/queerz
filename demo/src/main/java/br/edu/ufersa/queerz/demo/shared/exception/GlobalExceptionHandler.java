@@ -19,7 +19,7 @@ import org.springframework.web.servlet.ModelAndView;
  * Tratamento global de exceções da aplicação (monolito com páginas Thymeleaf).
  *
  * Converte exceções de negócio e falhas inesperadas em uma página de erro amigável
- * (templates/erro/erro.html), com o status HTTP correto e sem expor stack trace.
+ * (templates/erro.html), com o status HTTP correto e sem expor stack trace.
  *
  * Erros de validação de formulário NÃO passam por aqui: os controllers recebem
  * o DTO com @Valid + BindingResult e voltam ao próprio formulário mostrando as mensagens.
@@ -33,6 +33,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ResourceNotFoundException.class)
     public ModelAndView handleNotFound(ResourceNotFoundException ex) {
         return erro(HttpStatus.NOT_FOUND, "Não encontrado", ex.getMessage());
+    }
+
+    // 403 - operação não permitida (ex.: não é o dono do quiz/da sala)
+    @ExceptionHandler(ForbiddenOperationException.class)
+    public ModelAndView handleForbidden(ForbiddenOperationException ex) {
+        return erro(HttpStatus.FORBIDDEN, "Acesso não permitido", ex.getMessage());
     }
 
     // 409 - conflito de chave de negócio (ex.: e-mail já cadastrado)
@@ -81,11 +87,12 @@ public class GlobalExceptionHandler {
     }
 
     private ModelAndView erro(HttpStatus status, String titulo, String detalhe) {
-        ModelAndView mv = new ModelAndView("erro/erro");
+        ModelAndView mv = new ModelAndView("erro");   // templates/erro.html
         mv.setStatus(status);
         mv.addObject("status", status.value());
         mv.addObject("titulo", titulo);
         mv.addObject("detalhe", detalhe);
+        mv.addObject("message", detalhe);             // o template lê "message"
         return mv;
     }
 }
